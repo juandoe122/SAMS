@@ -1,0 +1,101 @@
+{% extends "base.html" %}
+{% block title %}Enrollments {{ course.code }} - Student Attendance Management System{% endblock %}
+{% block content %}
+<div class="mb-3">
+  <a href="{{ url_for('admin.courses') }}" class="small">&larr; Back to courses</a>
+  <h1 class="h3 mt-1 mb-0">Enrollments: {{ course.code }} - {{ course.name }}</h1>
+  <p class="text-muted mb-0">
+    Semester {{ course.semester }} &middot; Teacher: {{ course.teacher.user.full_name }}
+    {% if not course.is_active %}&middot; <span class="badge text-bg-secondary">Inactive</span>{% endif %}
+  </p>
+</div>
+
+<div class="row g-4">
+  <div class="col-lg-7">
+    <h2 class="h5">Enrolled students ({{ rows|length }})</h2>
+    <div class="table-responsive">
+      <table class="table table-striped align-middle bg-white">
+        <thead>
+          <tr>
+            <th>Name</th>
+            <th>Student number</th>
+            <th>Status</th>
+            <th class="text-end">Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in rows %}
+          <tr>
+            <td>{{ row.student.user.full_name }}</td>
+            <td>{{ row.student.student_number }}</td>
+            <td>
+              {% if row.student.user.is_active %}
+              <span class="badge text-bg-success">Active</span>
+              {% else %}
+              <span class="badge text-bg-secondary">Inactive</span>
+              {% endif %}
+            </td>
+            <td class="text-end">
+              <form method="post"
+                    action="{{ url_for('admin.enrollment_remove', course_id=course.id, enrollment_id=row.id) }}"
+                    class="d-inline"
+                    onsubmit="return confirm('Remove this student from the course?');">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button class="btn btn-sm btn-outline-danger" type="submit">Remove</button>
+              </form>
+            </td>
+          </tr>
+          {% else %}
+          <tr><td colspan="4" class="text-center text-muted">No students enrolled yet.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="col-lg-5">
+    <h2 class="h5">Enroll students</h2>
+    <div class="card shadow-sm">
+      <div class="card-body">
+        {% if not course.is_active %}
+        <p class="text-muted mb-0">This course is inactive. Activate it before enrolling students.</p>
+        {% elif not form.student_ids.choices %}
+        <p class="text-muted mb-0">All active students are already enrolled in this course.</p>
+        {% else %}
+        <form method="post" novalidate>
+          {{ form.hidden_tag() }}
+          <div class="form-check border-bottom pb-2 mb-2">
+            <input class="form-check-input" type="checkbox" id="select-all">
+            <label class="form-check-label fw-semibold" for="select-all">Select all</label>
+          </div>
+          <div class="mb-3" style="max-height: 320px; overflow-y: auto;">
+            {% for value, label in form.student_ids.choices %}
+            <div class="form-check">
+              <input class="form-check-input" type="checkbox" name="student_ids"
+                     id="student-{{ value }}" value="{{ value }}"
+                     {% if value in (form.student_ids.data or []) %}checked{% endif %}>
+              <label class="form-check-label" for="student-{{ value }}">{{ label }}</label>
+            </div>
+            {% endfor %}
+          </div>
+          {% for error in form.student_ids.errors %}<div class="text-danger small mb-2">{{ error }}</div>{% endfor %}
+          {{ form.submit(class="btn btn-primary") }}
+        </form>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  var selectAll = document.getElementById("select-all");
+  if (selectAll) {
+    selectAll.addEventListener("change", function () {
+      var checked = selectAll.checked;
+      document.querySelectorAll("input[name='student_ids']").forEach(function (box) {
+        box.checked = checked;
+      });
+    });
+  }
+</script>
+{% endblock %}

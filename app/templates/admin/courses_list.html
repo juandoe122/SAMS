@@ -44,6 +44,7 @@
           {% endif %}
         </td>
         <td class="text-end">
+          <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('admin.course_enrollments', course_id=course.id) }}">Enrollments</a>
           <a class="btn btn-sm btn-outline-primary" href="{{ url_for('admin.course_edit', course_id=course.id) }}">Edit</a>
           <form method="post" action="{{ url_for('admin.course_toggle', course_id=course.id) }}" class="d-inline">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">

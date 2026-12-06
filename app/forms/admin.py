@@ -1,5 +1,5 @@
 from flask_wtf import FlaskForm
-from wtforms import PasswordField, SelectField, StringField, SubmitField
+from wtforms import PasswordField, SelectField, SelectMultipleField, StringField, SubmitField
 from wtforms.validators import DataRequired, Length, Regexp, ValidationError
 
 
@@ -36,3 +36,13 @@ class CourseForm(FlaskForm):
     semester = StringField("Semester", validators=[DataRequired(), Length(max=20)])
     teacher_id = SelectField("Teacher", coerce=int, validators=[DataRequired()])
     submit = SubmitField("Save")
+
+
+
+class EnrollmentForm(FlaskForm):
+    student_ids = SelectMultipleField(
+        "Students",
+        coerce=int,
+        validators=[DataRequired(message="Select at least one student.")],
+    )
+    submit = SubmitField("Enroll selected students")

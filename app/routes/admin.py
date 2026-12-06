@@ -4,8 +4,8 @@ from sqlalchemy import or_
 from sqlalchemy.exc import IntegrityError
 
 from ..extensions import db, login_manager
-from ..forms.admin import CourseForm, PersonForm
-from ..models import Course, Student, Teacher, User
+from ..forms.admin import CourseForm, EnrollmentForm, PersonForm
+from ..models import Course, Enrollment, Student, Teacher, User
 from ..utils.audit import log_action
 
 bp = Blueprint("admin", __name__, url_prefix="/admin")
@@ -362,3 +362,67 @@ def course_toggle(course_id):
     state = "activated" if course.is_active else "deactivated"
     flash(f"Course {course.code} was {state}.", "success")
     return redirect(url_for("admin.courses"))
+
+
+# ---------- enrollments ----------
+
+def _available_students(course_id):
+    """Mahasiswa aktif yang belum terdaftar di course ini."""
+    enrolled = db.select(Enrollment.student_id).where(Enrollment.course_id == course_id)
+    stmt = (
+        db.select(Student)
+        .join(User, Student.user_id == User.id)
+        .where(User.is_active.is_(True), Student.id.not_in(enrolled))
+        .order_by(User.full_name)
+    )
+    students = db.session.scalars(stmt).all()
+    return [(s.id, f"{s.user.full_name} ({s.student_number})") for s in students]
+
+
+@bp.route("/courses/<int:course_id>/enrollments", methods=["GET", "POST"])
+def course_enrollments(course_id):
+    course = db.get_or_404(Course, course_id)
+
+    if request.method == "POST" and not course.is_active:
+        flash("Activate this course before enrolling students.", "warning")
+        return redirect(url_for("admin.course_enrollments", course_id=course.id))
+
+    form = EnrollmentForm()
+    form.student_ids.choices = _available_students(course.id)
+
+    if form.validate_on_submit():
+        student_ids = sorted(set(form.student_ids.data))
+        for student_id in student_ids:
+            db.session.add(Enrollment(course_id=course.id, student_id=student_id))
+        log_action("enrollment.add", "course", course.id, {"student_ids": student_ids})
+        try:
+            db.session.commit()
+        except IntegrityError:
+            db.session.rollback()
+            flash("Some of the selected students are already enrolled. Please try again.", "danger")
+        else:
+            flash(f"{len(student_ids)} student(s) enrolled in {course.code}.", "success")
+        return redirect(url_for("admin.course_enrollments", course_id=course.id))
+
+    stmt = (
+        db.select(Enrollment)
+        .join(Student, Enrollment.student_id == Student.id)
+        .join(User, Student.user_id == User.id)
+        .where(Enrollment.course_id == course.id)
+        .order_by(User.full_name)
+    )
+    rows = db.session.scalars(stmt).all()
+    return render_template("admin/enrollments.html", course=course, form=form, rows=rows)
+
+
+@bp.post("/courses/<int:course_id>/enrollments/<int:enrollment_id>/remove")
+def enrollment_remove(course_id, enrollment_id):
+    enrollment = db.get_or_404(Enrollment, enrollment_id)
+    if enrollment.course_id != course_id:
+        abort(404)
+    name = enrollment.student.user.full_name
+    log_action("enrollment.remove", "course", course_id, {"student_id": enrollment.student_id})
+    db.session.delete(enrollment)
+    db.session.commit()
+    flash(f"{name} was removed from the course.", "success")
+    return redirect(url_for("admin.course_enrollments", course_id=course_id))
