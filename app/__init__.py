@@ -14,6 +14,8 @@ def create_app(config_class=Config):
     db.init_app(app)
     migrate.init_app(app, db)
 
+    from . import models
+
     from .routes.health import bp as health_bp
 
     app.register_blueprint(health_bp)
