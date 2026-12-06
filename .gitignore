@@ -221,3 +221,38 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Virtual environment
+.venv/
+venv/
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Secrets & local config
+.env
+
+# Flask instance / local DB
+instance/
+*.sqlite3
+*.db
+
+# Biometric & private data (JANGAN PERNAH di-commit)
+*.pkl
+*.npy
+biometric_data/
+face_images/
+uploads/
+dataset/
+enroll_photos/
+
+# Logs & temporary exports
+*.log
+exports/
+tmp/
+
+# IDE
+.vscode/
+.idea/
