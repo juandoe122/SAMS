@@ -1,5 +1,7 @@
+from flask_login import LoginManager
 from flask_migrate import Migrate
 from flask_sqlalchemy import SQLAlchemy
+from flask_wtf.csrf import CSRFProtect
 from sqlalchemy import MetaData
 
 # Memberi nama tetap pada primary key, foreign key, dan index,
@@ -12,3 +14,5 @@ naming_convention = {
 
 db = SQLAlchemy(metadata=MetaData(naming_convention=naming_convention))
 migrate = Migrate()
+login_manager = LoginManager()
+csrf = CSRFProtect()

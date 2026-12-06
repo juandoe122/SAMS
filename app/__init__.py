@@ -1,7 +1,7 @@
-from flask import Flask
+from flask import Flask, render_template
 
 from .config import Config
-from .extensions import db, migrate
+from .extensions import csrf, db, login_manager, migrate
 
 
 def create_app(config_class=Config):
@@ -13,11 +13,30 @@ def create_app(config_class=Config):
 
     db.init_app(app)
     migrate.init_app(app, db)
+    csrf.init_app(app)
 
-    from . import models
+    login_manager.init_app(app)
+    login_manager.login_view = "auth.login"
+    login_manager.login_message = "Please Log in first to access this page."
+    login_manager.login_message_category = "warning"
+    login_manager.session_protection = "strong"
 
+    from .models import User  # juga mendaftarkan semua model
+
+    @login_manager.user_loader
+    def load_user(user_id):
+        return db.session.get(User, int(user_id))
+
+    from .routes.auth import bp as auth_bp
     from .routes.health import bp as health_bp
+    from .routes.main import bp as main_bp
 
     app.register_blueprint(health_bp)
+    app.register_blueprint(auth_bp)
+    app.register_blueprint(main_bp)
+
+    @app.errorhandler(403)
+    def forbidden(error):
+        return render_template("errors/403.html"), 403
 
     return app

@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block title %}Access denied - Student Attendance Management System{% endblock %}
+{% block content %}
+<h1 class="h3">403 - Access denied</h1>
+<p>You do not have permission to view this page.</p>
+<a class="btn btn-primary" href="{{ url_for('main.index') }}">Go back</a>
+{% endblock %}
