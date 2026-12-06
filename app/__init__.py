@@ -17,7 +17,7 @@ def create_app(config_class=Config):
 
     login_manager.init_app(app)
     login_manager.login_view = "auth.login"
-    login_manager.login_message = "Please Log in first to access this page."
+    login_manager.login_message = "Please log in to access this page."
     login_manager.login_message_category = "warning"
     login_manager.session_protection = "strong"
 
@@ -25,8 +25,13 @@ def create_app(config_class=Config):
 
     @login_manager.user_loader
     def load_user(user_id):
-        return db.session.get(User, int(user_id))
+        user = db.session.get(User, int(user_id))
+        # Akun yang dinonaktifkan otomatis keluar pada request berikutnya.
+        if user is None or not user.is_active:
+            return None
+        return user
 
+    from .routes.admin import bp as admin_bp
     from .routes.auth import bp as auth_bp
     from .routes.health import bp as health_bp
     from .routes.main import bp as main_bp
@@ -34,6 +39,7 @@ def create_app(config_class=Config):
     app.register_blueprint(health_bp)
     app.register_blueprint(auth_bp)
     app.register_blueprint(main_bp)
+    app.register_blueprint(admin_bp)
 
     @app.errorhandler(403)
     def forbidden(error):

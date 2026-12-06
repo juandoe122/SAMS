@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}{{ heading }} - Student Attendance Management System{% endblock %}
+{% block content %}
+<h1 class="h3 mb-3">{{ heading }}</h1>
+<div class="row">
+  <div class="col-md-7 col-lg-6">
+    <div class="card shadow-sm">
+      <div class="card-body">
+        <form method="post" novalidate>
+          {{ form.hidden_tag() }}
+          {% for field in [form.full_name, form.email, form.number, form.password] %}
+          {% set css = "form-control is-invalid" if field.errors else "form-control" %}
+          <div class="mb-3">
+            {{ field.label(class="form-label") }}
+            {% if field.name == "password" %}
+              {{ field(class=css, autocomplete="new-password") }}
+              <div class="form-text">
+                {% if mode == "edit" %}Leave blank to keep the current password.{% else %}At least 8 characters.{% endif %}
+              </div>
+            {% else %}
+              {{ field(class=css) }}
+            {% endif %}
+            {% for error in field.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+          </div>
+          {% endfor %}
+          {{ form.submit(class="btn btn-primary") }}
+          <a class="btn btn-link" href="{{ url_for(cfg.endpoint) }}">Cancel</a>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
