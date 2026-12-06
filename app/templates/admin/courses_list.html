@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block title %}Courses - Student Attendance Management System{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <h1 class="h3 mb-0">Courses</h1>
+  <a class="btn btn-primary" href="{{ url_for('admin.course_create') }}">Add course</a>
+</div>
+
+<form method="get" class="row g-2 mb-3">
+  <div class="col-md-6">
+    <input type="search" name="q" value="{{ q }}" class="form-control"
+           placeholder="Search by code, name, semester, or teacher">
+  </div>
+  <div class="col-auto"><button class="btn btn-outline-secondary" type="submit">Search</button></div>
+  {% if q %}
+  <div class="col-auto"><a class="btn btn-link" href="{{ url_for('admin.courses') }}">Clear</a></div>
+  {% endif %}
+</form>
+
+<div class="table-responsive">
+  <table class="table table-striped align-middle bg-white">
+    <thead>
+      <tr>
+        <th>Code</th>
+        <th>Name</th>
+        <th>Semester</th>
+        <th>Teacher</th>
+        <th>Status</th>
+        <th class="text-end">Actions</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for course in rows %}
+      <tr>
+        <td>{{ course.code }}</td>
+        <td>{{ course.name }}</td>
+        <td>{{ course.semester }}</td>
+        <td>{{ course.teacher.user.full_name }}</td>
+        <td>
+          {% if course.is_active %}
+          <span class="badge text-bg-success">Active</span>
+          {% else %}
+          <span class="badge text-bg-secondary">Inactive</span>
+          {% endif %}
+        </td>
+        <td class="text-end">
+          <a class="btn btn-sm btn-outline-primary" href="{{ url_for('admin.course_edit', course_id=course.id) }}">Edit</a>
+          <form method="post" action="{{ url_for('admin.course_toggle', course_id=course.id) }}" class="d-inline">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            {% if course.is_active %}
+            <button class="btn btn-sm btn-outline-danger" type="submit">Deactivate</button>
+            {% else %}
+            <button class="btn btn-sm btn-outline-success" type="submit">Activate</button>
+            {% endif %}
+          </form>
+        </td>
+      </tr>
+      {% else %}
+      <tr><td colspan="6" class="text-center text-muted">No courses found.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

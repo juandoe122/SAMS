@@ -4,8 +4,8 @@ from sqlalchemy import or_
 from sqlalchemy.exc import IntegrityError
 
 from ..extensions import db, login_manager
-from ..forms.admin import PersonForm
-from ..models import Student, Teacher, User
+from ..forms.admin import CourseForm, PersonForm
+from ..models import Course, Student, Teacher, User
 from ..utils.audit import log_action
 
 bp = Blueprint("admin", __name__, url_prefix="/admin")
@@ -226,3 +226,139 @@ def teacher_edit(profile_id):
 @bp.post("/teachers/<int:profile_id>/toggle")
 def teacher_toggle(profile_id):
     return _toggle_person("teacher", profile_id)
+
+
+# ---------- courses ----------
+
+def _teacher_choices(current_teacher_id=None):
+    """Instruktur aktif; ditambah instruktur course ini sekarang (walau sudah nonaktif)."""
+    condition = User.is_active.is_(True)
+    if current_teacher_id is not None:
+        condition = or_(condition, Teacher.id == current_teacher_id)
+    stmt = (
+        db.select(Teacher)
+        .join(User, Teacher.user_id == User.id)
+        .where(condition)
+        .order_by(User.full_name)
+    )
+    teachers = db.session.scalars(stmt).all()
+    return [(t.id, f"{t.user.full_name} ({t.teacher_number})") for t in teachers]
+
+
+def _course_taken(code, semester, exclude_id=None):
+    stmt = db.select(Course.id).where(Course.code == code, Course.semester == semester)
+    if exclude_id is not None:
+        stmt = stmt.where(Course.id != exclude_id)
+    return db.session.scalar(stmt) is not None
+
+
+@bp.get("/courses")
+def courses():
+    q = request.args.get("q", "").strip()
+    stmt = (
+        db.select(Course)
+        .join(Teacher, Course.teacher_id == Teacher.id)
+        .join(User, Teacher.user_id == User.id)
+        .order_by(Course.semester.desc(), Course.code)
+    )
+    if q:
+        like = f"%{_escape_like(q)}%"
+        stmt = stmt.where(
+            or_(
+                Course.code.ilike(like, escape="\\"),
+                Course.name.ilike(like, escape="\\"),
+                Course.semester.ilike(like, escape="\\"),
+                User.full_name.ilike(like, escape="\\"),
+            )
+        )
+    rows = db.session.scalars(stmt).all()
+    return render_template("admin/courses_list.html", rows=rows, q=q)
+
+
+@bp.route("/courses/new", methods=["GET", "POST"])
+def course_create():
+    form = CourseForm()
+    form.teacher_id.choices = _teacher_choices()
+
+    if form.validate_on_submit():
+        code = form.code.data.strip().upper()
+        semester = form.semester.data.strip()
+        if _course_taken(code, semester):
+            form.code.errors.append("This course code already exists for that semester.")
+        else:
+            course = Course(
+                code=code,
+                name=form.name.data.strip(),
+                semester=semester,
+                teacher_id=form.teacher_id.data,
+            )
+            db.session.add(course)
+            db.session.flush()
+            log_action(
+                "course.create",
+                "course",
+                course.id,
+                {"code": code, "semester": semester, "teacher_id": course.teacher_id},
+            )
+            try:
+                db.session.commit()
+            except IntegrityError:
+                db.session.rollback()
+                flash("Could not save because the data conflicts with an existing record.", "danger")
+            else:
+                flash(f"Course {code} was created.", "success")
+                return redirect(url_for("admin.courses"))
+
+    return render_template("admin/course_form.html", form=form, heading="Add course")
+
+
+@bp.route("/courses/<int:course_id>/edit", methods=["GET", "POST"])
+def course_edit(course_id):
+    course = db.get_or_404(Course, course_id)
+    form = CourseForm(
+        data={
+            "code": course.code,
+            "name": course.name,
+            "semester": course.semester,
+            "teacher_id": course.teacher_id,
+        }
+    )
+    form.teacher_id.choices = _teacher_choices(current_teacher_id=course.teacher_id)
+
+    if form.validate_on_submit():
+        code = form.code.data.strip().upper()
+        semester = form.semester.data.strip()
+        if _course_taken(code, semester, exclude_id=course.id):
+            form.code.errors.append("This course code already exists for that semester.")
+        else:
+            course.code = code
+            course.name = form.name.data.strip()
+            course.semester = semester
+            course.teacher_id = form.teacher_id.data
+            log_action(
+                "course.update",
+                "course",
+                course.id,
+                {"code": code, "semester": semester, "teacher_id": course.teacher_id},
+            )
+            try:
+                db.session.commit()
+            except IntegrityError:
+                db.session.rollback()
+                flash("Could not save because the data conflicts with an existing record.", "danger")
+            else:
+                flash(f"Course {code} was updated.", "success")
+                return redirect(url_for("admin.courses"))
+
+    return render_template("admin/course_form.html", form=form, heading="Edit course")
+
+
+@bp.post("/courses/<int:course_id>/toggle")
+def course_toggle(course_id):
+    course = db.get_or_404(Course, course_id)
+    course.is_active = not course.is_active
+    log_action("course.activate" if course.is_active else "course.deactivate", "course", course.id)
+    db.session.commit()
+    state = "activated" if course.is_active else "deactivated"
+    flash(f"Course {course.code} was {state}.", "success")
+    return redirect(url_for("admin.courses"))

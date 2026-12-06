@@ -1,5 +1,5 @@
 from flask_wtf import FlaskForm
-from wtforms import PasswordField, StringField, SubmitField
+from wtforms import PasswordField, SelectField, StringField, SubmitField
 from wtforms.validators import DataRequired, Length, Regexp, ValidationError
 
 
@@ -28,3 +28,11 @@ class PersonForm(FlaskForm):
             raise ValidationError("Password is required.")
         if value and len(value) < 8:
             raise ValidationError("Password must be at least 8 characters.")
+
+
+class CourseForm(FlaskForm):
+    code = StringField("Course code", validators=[DataRequired(), Length(max=20)])
+    name = StringField("Course name", validators=[DataRequired(), Length(max=150)])
+    semester = StringField("Semester", validators=[DataRequired(), Length(max=20)])
+    teacher_id = SelectField("Teacher", coerce=int, validators=[DataRequired()])
+    submit = SubmitField("Save")
