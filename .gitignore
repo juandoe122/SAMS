@@ -256,3 +256,6 @@ tmp/
 # IDE
 .vscode/
 .idea/
+
+
+git check-ignore -v .env
