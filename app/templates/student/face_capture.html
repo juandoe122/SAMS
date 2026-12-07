@@ -1,0 +1,219 @@
+{% extends "base.html" %}
+{% block title %}Capture face - Student Attendance Management System{% endblock %}
+{% block content %}
+<div id="capture-app"
+     data-csrf="{{ csrf_token() }}"
+     data-check-url="{{ url_for('face.check') }}"
+     data-enroll-url="{{ url_for('face.enroll') }}"
+     data-min="{{ min_samples }}"
+     data-max="{{ max_samples }}">
+  <h1 class="h3 mb-3">Capture your face</h1>
+  <div class="row g-4">
+    <div class="col-lg-7">
+      <div class="ratio ratio-16x9 bg-dark rounded overflow-hidden">
+        <video id="video" autoplay playsinline muted style="transform: scaleX(-1); object-fit: cover;"></video>
+      </div>
+      <canvas id="canvas" class="d-none"></canvas>
+      <div class="mt-3 d-flex flex-wrap gap-2">
+        <button id="btn-start" class="btn btn-primary" type="button">Start camera</button>
+        <button id="btn-capture" class="btn btn-success" type="button" disabled>Capture (Space)</button>
+        <button id="btn-finish" class="btn btn-primary" type="button" disabled>Finish enrollment</button>
+        <button id="btn-reset" class="btn btn-outline-secondary" type="button" disabled>Start over</button>
+      </div>
+      <div id="feedback" class="alert alert-secondary mt-3 mb-0" role="status">Press "Start camera" to begin.</div>
+    </div>
+    <div class="col-lg-5">
+      <h2 class="h5">Samples: <span id="count">0</span> / {{ min_samples }} required</h2>
+      <div class="progress mb-3" role="progressbar" aria-label="Samples collected">
+        <div id="bar" class="progress-bar" style="width: 0%"></div>
+      </div>
+      <ul class="small text-muted ps-3">
+        <li>Only you should be in the frame.</li>
+        <li>Face the camera with good light on your face.</li>
+        <li>Take off a mask, hat, or glasses that cast shadows or glare.</li>
+        <li>Slightly change your head angle between samples.</li>
+        <li>You can take up to {{ max_samples }} samples. Nothing is saved until you click "Finish enrollment".</li>
+      </ul>
+      <ol id="log" class="small"></ol>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  var app = document.getElementById("capture-app");
+  var csrf = app.dataset.csrf;
+  var checkUrl = app.dataset.checkUrl;
+  var enrollUrl = app.dataset.enrollUrl;
+  var minSamples = parseInt(app.dataset.min, 10);
+  var maxSamples = parseInt(app.dataset.max, 10);
+
+  var video = document.getElementById("video");
+  var canvas = document.getElementById("canvas");
+  var btnStart = document.getElementById("btn-start");
+  var btnCapture = document.getElementById("btn-capture");
+  var btnFinish = document.getElementById("btn-finish");
+  var btnReset = document.getElementById("btn-reset");
+  var feedback = document.getElementById("feedback");
+  var countEl = document.getElementById("count");
+  var bar = document.getElementById("bar");
+  var logEl = document.getElementById("log");
+
+  var stream = null;
+  var accepted = [];
+  var busy = false;
+
+  function say(text, kind) {
+    feedback.textContent = text;
+    feedback.className = "alert mt-3 mb-0 alert-" + kind;
+  }
+
+  function addLog(text) {
+    var li = document.createElement("li");
+    li.textContent = text;
+    logEl.appendChild(li);
+  }
+
+  function render() {
+    countEl.textContent = accepted.length;
+    bar.style.width = Math.min(100, (accepted.length / minSamples) * 100) + "%";
+    btnCapture.disabled = stream === null || busy || accepted.length >= maxSamples;
+    btnFinish.disabled = busy || accepted.length < minSamples;
+    btnReset.disabled = busy || accepted.length === 0;
+  }
+
+  async function readJson(res) {
+    try {
+      return await res.json();
+    } catch (err) {
+      return { message: "Unexpected server response (" + res.status + ")." };
+    }
+  }
+
+  async function startCamera() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      say("This browser cannot access the camera on this page. Open http://localhost:5000 in a modern browser.", "danger");
+      return;
+    }
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: "user" },
+        audio: false
+      });
+      video.srcObject = stream;
+      btnStart.disabled = true;
+      say("Camera ready. Face the camera, then press Space or click Capture.", "info");
+    } catch (err) {
+      stream = null;
+      var message = "Could not start the camera.";
+      if (err && err.name === "NotAllowedError") {
+        message = "Camera permission was denied. Allow camera access in the browser and try again.";
+      } else if (err && err.name === "NotFoundError") {
+        message = "No camera was found on this device.";
+      }
+      say(message, "danger");
+    }
+    render();
+  }
+
+  function stopCamera() {
+    if (stream) {
+      stream.getTracks().forEach(function (track) { track.stop(); });
+      stream = null;
+    }
+    video.srcObject = null;
+  }
+
+  function grabFrame() {
+    return new Promise(function (resolve) {
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      canvas.getContext("2d").drawImage(video, 0, 0, canvas.width, canvas.height);
+      canvas.toBlob(resolve, "image/jpeg", 0.9);
+    });
+  }
+
+  async function capture() {
+    if (busy || stream === null || accepted.length >= maxSamples) { return; }
+    if (!video.videoWidth) { say("The camera is not ready yet.", "warning"); return; }
+    busy = true;
+    render();
+    say("Checking...", "secondary");
+    try {
+      var blob = await grabFrame();
+      var form = new FormData();
+      form.append("frame", blob, "frame.jpg");
+      var res = await fetch(checkUrl, {
+        method: "POST",
+        headers: { "X-CSRFToken": csrf },
+        body: form,
+        credentials: "same-origin"
+      });
+      var data = await readJson(res);
+      if (data.status === "ok") {
+        accepted.push(blob);
+        addLog("Sample " + accepted.length + ": accepted (score " + data.score + ", face " + data.width + " px)");
+        say("Sample " + accepted.length + " accepted. Slightly change your head angle for the next one.", "success");
+      } else {
+        say(data.message || "The sample was rejected.", "warning");
+      }
+    } catch (err) {
+      say("Could not reach the server. Please try again.", "danger");
+    }
+    busy = false;
+    render();
+  }
+
+  async function finish() {
+    if (busy || accepted.length < minSamples) { return; }
+    busy = true;
+    render();
+    say("Saving your face enrollment...", "secondary");
+    var form = new FormData();
+    accepted.forEach(function (blob, i) { form.append("frames", blob, "frame" + i + ".jpg"); });
+    try {
+      var res = await fetch(enrollUrl, {
+        method: "POST",
+        headers: { "X-CSRFToken": csrf },
+        body: form,
+        credentials: "same-origin"
+      });
+      var data = await readJson(res);
+      if (res.ok && data.ok) {
+        stopCamera();
+        window.location.href = data.redirect;
+        return;
+      }
+      say(data.message || "Enrollment failed.", "danger");
+    } catch (err) {
+      say("Could not reach the server. Please try again.", "danger");
+    }
+    busy = false;
+    render();
+  }
+
+  function reset() {
+    accepted = [];
+    logEl.innerHTML = "";
+    say("Samples cleared. Face the camera and capture again.", "info");
+    render();
+  }
+
+  btnStart.addEventListener("click", startCamera);
+  btnCapture.addEventListener("click", capture);
+  btnFinish.addEventListener("click", finish);
+  btnReset.addEventListener("click", reset);
+
+  document.addEventListener("keydown", function (e) {
+    if (e.code !== "Space" || e.repeat) { return; }
+    var tag = e.target && e.target.tagName;
+    if (tag === "BUTTON" || tag === "INPUT" || tag === "TEXTAREA") { return; }
+    e.preventDefault();
+    capture();
+  });
+
+  window.addEventListener("pagehide", stopCamera);
+  render();
+})();
+</script>
+{% endblock %}

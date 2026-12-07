@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Face enrollment - Student Attendance Management System{% endblock %}
+{% block content %}
+<h1 class="h3 mb-3">Face enrollment</h1>
+<div class="card shadow-sm" style="max-width: 640px;">
+  <div class="card-body">
+    {% if enrollment %}
+    <p class="mb-2"><span class="badge text-bg-success">Enrolled</span></p>
+    <dl class="row mb-0">
+      <dt class="col-sm-5">Enrolled on</dt>
+      <dd class="col-sm-7">{{ enrollment.created_at.strftime('%Y-%m-%d %H:%M') }}</dd>
+      <dt class="col-sm-5">Samples stored</dt>
+      <dd class="col-sm-7">{{ sample_count }}</dd>
+      <dt class="col-sm-5">Consent version</dt>
+      <dd class="col-sm-7">{{ enrollment.consent_text_version }}</dd>
+    </dl>
+    {% else %}
+    <p class="mb-2"><span class="badge text-bg-secondary">Not enrolled</span></p>
+    <p>
+      To be recognized by the attendance camera, you need to enroll your face once.
+      You will first see what data is collected and be asked for your consent.
+    </p>
+    <a class="btn btn-primary" href="{{ url_for('face.consent') }}">Enroll my face</a>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

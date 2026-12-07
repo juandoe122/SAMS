@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}Face data consent - Student Attendance Management System{% endblock %}
+{% block content %}
+<h1 class="h3 mb-3">Consent for face data</h1>
+<div class="row">
+  <div class="col-lg-8">
+    <div class="card shadow-sm mb-3">
+      <div class="card-body">
+        <h2 class="h5">What is collected</h2>
+        <p>
+          The camera takes several photos of your face. For each photo the system computes a
+          <strong>face template</strong>: a list of 128 numbers that describes your face. Only these templates are stored.
+          The photos themselves are processed temporarily and are not kept.
+        </p>
+
+        <h2 class="h5">Why it is needed</h2>
+        <p>
+          The templates are used only to recognize you during attendance sessions of the courses you are enrolled in,
+          so that your attendance can be recorded automatically.
+        </p>
+
+        <h2 class="h5">Who can access it</h2>
+        <p>
+          The application does not display face templates to anyone, including administrators and instructors.
+          Templates are stored in the system database, and direct access to that database is limited to the system administrator.
+        </p>
+
+        <h2 class="h5">How long it is kept and how to delete it</h2>
+        <p>
+          Your face template is kept until you delete it or an administrator removes it. You can delete your face data at any time
+          from the <em>Face enrollment</em> page. After deletion you will no longer be recognized by the camera and your attendance
+          will have to be recorded manually.
+        </p>
+
+        <h2 class="h5">Limitations</h2>
+        <p>
+          Face recognition can make mistakes: it may fail to recognize you or, rarely, recognize the wrong person.
+          Your instructor can review and correct attendance records manually. This system does not detect whether
+          a real person or a photo or video is in front of the camera.
+        </p>
+
+        <h2 class="h5">Your choice</h2>
+        <p class="mb-0">
+          Giving consent is voluntary. If you do not consent, your instructor can record your attendance manually.
+        </p>
+      </div>
+      <div class="card-footer text-muted small">Consent text version: {{ version }}</div>
+    </div>
+
+    <form method="post" novalidate>
+      {{ form.hidden_tag() }}
+      <div class="form-check mb-3">
+        {{ form.agree(class="form-check-input is-invalid" if form.agree.errors else "form-check-input") }}
+        {{ form.agree.label(class="form-check-label") }}
+        {% for error in form.agree.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+      </div>
+      {{ form.submit(class="btn btn-primary") }}
+      <a class="btn btn-link" href="{{ url_for('face.status') }}">Cancel</a>
+    </form>
+  </div>
+</div>
+{% endblock %}

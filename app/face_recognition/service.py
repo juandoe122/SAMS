@@ -3,6 +3,7 @@
 Semua nilai ambang di file ini adalah nilai AWAL yang belum diukur pada data
 nyata. Nilai-nilai ini akan diuji dan disesuaikan di Phase 6.
 """
+import os
 import threading
 from dataclasses import dataclass
 from pathlib import Path
@@ -20,7 +21,14 @@ NMS_THRESHOLD = 0.3
 TOP_K = 5000
 
 # Syarat kualitas khusus untuk ENROLLMENT (nilai awal, belum diukur).
-MIN_ENROLL_SCORE = 0.9
+def _env_float(name, default):
+    try:
+        return float(os.environ.get(name, default))
+    except ValueError:
+        return default
+
+
+MIN_ENROLL_SCORE = _env_float("FACE_MIN_ENROLL_SCORE", 0.9)
 MIN_ENROLL_FACE_SIZE = 80  # piksel, sisi terpendek kotak wajah
 
 # Batas keamanan untuk gambar yang diterima dari pengguna.

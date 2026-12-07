@@ -2,6 +2,7 @@ from flask import Flask, render_template
 
 from .config import Config
 from .extensions import csrf, db, login_manager, migrate
+from .routes.face import bp as face_bp
 
 
 def create_app(config_class=Config):
@@ -40,6 +41,7 @@ def create_app(config_class=Config):
     app.register_blueprint(auth_bp)
     app.register_blueprint(main_bp)
     app.register_blueprint(admin_bp)
+    app.register_blueprint(face_bp)
 
     @app.errorhandler(403)
     def forbidden(error):
