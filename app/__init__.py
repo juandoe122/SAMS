@@ -2,7 +2,6 @@ from flask import Flask, render_template
 
 from .config import Config
 from .extensions import csrf, db, login_manager, migrate
-from .routes.face import bp as face_bp
 
 
 def create_app(config_class=Config):
@@ -32,16 +31,24 @@ def create_app(config_class=Config):
             return None
         return user
 
+    @app.template_filter("localtime")
+    def localtime(value, fmt="%Y-%m-%d %H:%M"):
+        """Tampilkan waktu dalam zona waktu komputer yang menjalankan server."""
+        return value.astimezone().strftime(fmt) if value else "-"
+
     from .routes.admin import bp as admin_bp
     from .routes.auth import bp as auth_bp
+    from .routes.face import bp as face_bp
     from .routes.health import bp as health_bp
     from .routes.main import bp as main_bp
+    from .routes.teacher import bp as teacher_bp
 
     app.register_blueprint(health_bp)
     app.register_blueprint(auth_bp)
     app.register_blueprint(main_bp)
     app.register_blueprint(admin_bp)
     app.register_blueprint(face_bp)
+    app.register_blueprint(teacher_bp)
 
     @app.errorhandler(403)
     def forbidden(error):

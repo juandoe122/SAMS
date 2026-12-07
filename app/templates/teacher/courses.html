@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block title %}My courses - Student Attendance Management System{% endblock %}
+{% block content %}
+<h1 class="h3 mb-3">My courses</h1>
+<div class="table-responsive">
+  <table class="table table-striped align-middle bg-white">
+    <thead>
+      <tr>
+        <th>Code</th>
+        <th>Name</th>
+        <th>Semester</th>
+        <th>Students</th>
+        <th>Session</th>
+        <th class="text-end">Actions</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for course in courses %}
+      {% set open_session = open_sessions.get(course.id) %}
+      <tr>
+        <td>{{ course.code }}</td>
+        <td>{{ course.name }}</td>
+        <td>{{ course.semester }}</td>
+        <td>{{ enrolled_counts.get(course.id, 0) }}</td>
+        <td>
+          {% if open_session %}
+          <span class="badge text-bg-success">Open</span>
+          {% elif not course.is_active %}
+          <span class="badge text-bg-secondary">Course inactive</span>
+          {% else %}
+          <span class="text-muted">-</span>
+          {% endif %}
+        </td>
+        <td class="text-end">
+          {% if open_session %}
+          <a class="btn btn-sm btn-success" href="{{ url_for('teacher.session_detail', session_id=open_session.id) }}">Open session</a>
+          {% elif course.is_active %}
+          <form method="post" action="{{ url_for('teacher.session_start', course_id=course.id) }}"
+                class="d-inline-flex align-items-center gap-1">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <label class="small text-muted" for="late-{{ course.id }}">Late after</label>
+            <input id="late-{{ course.id }}" class="form-control form-control-sm" style="width: 70px;"
+                   type="number" name="late_after" min="0" max="{{ max_late }}" value="{{ default_late }}">
+            <span class="small text-muted">min</span>
+            <button class="btn btn-sm btn-primary" type="submit">Start session</button>
+          </form>
+          {% endif %}
+          <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('teacher.course_sessions', course_id=course.id) }}">History</a>
+        </td>
+      </tr>
+      {% else %}
+      <tr><td colspan="6" class="text-center text-muted">No courses are assigned to you yet.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

@@ -1,0 +1,101 @@
+{% extends "base.html" %}
+{% block title %}Session {{ course.code }} - Student Attendance Management System{% endblock %}
+{% block content %}
+{% set badge = {'present': 'success', 'late': 'warning text-dark', 'absent': 'danger', 'needs_review': 'info text-dark'} %}
+{% set s = attendance_session %}
+<div class="mb-3">
+  <a href="{{ url_for('teacher.courses') }}" class="small">&larr; Back to my courses</a>
+  <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mt-1">
+    <div>
+      <h1 class="h3 mb-0">{{ course.code }} - {{ course.name }}</h1>
+      <p class="text-muted mb-0">
+        Started {{ s.started_at|localtime }}
+        {% if s.ended_at %}&middot; Ended {{ s.ended_at|localtime }}{% endif %}
+        &middot;
+        {% if s.status == 'open' %}<span class="badge text-bg-success">Open</span>
+        {% else %}<span class="badge text-bg-secondary">Closed</span>{% endif %}
+      </p>
+    </div>
+    {% if s.status == 'open' %}
+    <form method="post" action="{{ url_for('teacher.session_end', session_id=s.id) }}"
+          onsubmit="return confirm('End this session? Students without a record will be marked absent.');">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button class="btn btn-danger" type="submit">End session</button>
+    </form>
+    {% endif %}
+  </div>
+</div>
+
+<div class="row g-3 mb-3">
+  <div class="col-lg-8">
+    <div class="d-flex flex-wrap gap-2">
+      <span class="badge text-bg-success fs-6">Present {{ counts.present }}</span>
+      <span class="badge text-bg-warning text-dark fs-6">Late {{ counts.late }}</span>
+      <span class="badge text-bg-danger fs-6">Absent {{ counts.absent }}</span>
+      <span class="badge text-bg-info text-dark fs-6">Needs review {{ counts.needs_review }}</span>
+      <span class="badge text-bg-secondary fs-6">Not recorded {{ counts.none }}</span>
+    </div>
+    <p class="small text-muted mt-2 mb-0">
+      Automatic face recognition will be added in the next step. For now you can record and correct attendance manually below.
+    </p>
+  </div>
+  <div class="col-lg-4">
+    <div class="card card-body py-2 small">
+      <strong>Status rules</strong>
+      <div>Present: recorded within {{ s.late_after_minutes }} min of the session start.</div>
+      <div>Late: recorded after that.</div>
+      <div>Absent: no record when the session ends, or set by you.</div>
+      <div>Needs review: a face match was not reliable enough; you decide.</div>
+    </div>
+  </div>
+</div>
+
+<div class="table-responsive">
+  <table class="table table-striped align-middle bg-white">
+    <thead>
+      <tr>
+        <th>Student</th>
+        <th>Student number</th>
+        <th>Status</th>
+        <th>Recorded</th>
+        <th>Method</th>
+        <th class="text-end">Record manually</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for student, user, record in roster %}
+      <tr>
+        <td>{{ user.full_name }}</td>
+        <td>{{ student.student_number }}</td>
+        <td>
+          {% if record %}
+          <span class="badge text-bg-{{ badge[record.status] }}">{{ record.status|replace('_', ' ')|capitalize }}</span>
+          {% else %}
+          <span class="badge text-bg-secondary">Not recorded</span>
+          {% endif %}
+          {% if record and record.note %}<div class="small text-muted">{{ record.note }}</div>{% endif %}
+        </td>
+        <td>{% if record %}{{ record.recorded_at|localtime('%H:%M:%S') }}{% else %}-{% endif %}</td>
+        <td>{% if record %}{{ record.method|capitalize }}{% else %}-{% endif %}</td>
+        <td class="text-end">
+          <form method="post" action="{{ url_for('teacher.mark', session_id=s.id, student_id=student.id) }}"
+                class="d-flex gap-1 justify-content-end">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <select name="status" class="form-select form-select-sm" style="width: 110px;" aria-label="Status">
+              {% for value, label in [('present', 'Present'), ('late', 'Late'), ('absent', 'Absent')] %}
+              <option value="{{ value }}" {% if record and record.status == value %}selected{% endif %}>{{ label }}</option>
+              {% endfor %}
+            </select>
+            <input type="text" name="note" maxlength="{{ max_note }}" class="form-control form-control-sm"
+                   style="width: 160px;" placeholder="Note (optional)" aria-label="Note">
+            <button class="btn btn-sm btn-outline-primary" type="submit">Save</button>
+          </form>
+        </td>
+      </tr>
+      {% else %}
+      <tr><td colspan="6" class="text-center text-muted">No students are enrolled in this course.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}Sessions {{ course.code }} - Student Attendance Management System{% endblock %}
+{% block content %}
+<div class="mb-3">
+  <a href="{{ url_for('teacher.courses') }}" class="small">&larr; Back to my courses</a>
+  <h1 class="h3 mt-1 mb-0">Sessions: {{ course.code }} - {{ course.name }}</h1>
+  <p class="text-muted mb-0">Semester {{ course.semester }} &middot; latest 50 sessions</p>
+</div>
+
+<div class="table-responsive">
+  <table class="table table-striped align-middle bg-white">
+    <thead>
+      <tr>
+        <th>Started</th>
+        <th>Ended</th>
+        <th>Status</th>
+        <th>Present</th>
+        <th>Late</th>
+        <th>Absent</th>
+        <th>Needs review</th>
+        <th class="text-end"></th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for s in sessions %}
+      {% set c = counts.get(s.id, {}) %}
+      <tr>
+        <td>{{ s.started_at|localtime }}</td>
+        <td>{{ s.ended_at|localtime }}</td>
+        <td>
+          {% if s.status == 'open' %}<span class="badge text-bg-success">Open</span>
+          {% else %}<span class="badge text-bg-secondary">Closed</span>{% endif %}
+        </td>
+        <td>{{ c.get('present', 0) }}</td>
+        <td>{{ c.get('late', 0) }}</td>
+        <td>{{ c.get('absent', 0) }}</td>
+        <td>{{ c.get('needs_review', 0) }}</td>
+        <td class="text-end">
+          <a class="btn btn-sm btn-outline-primary" href="{{ url_for('teacher.session_detail', session_id=s.id) }}">Open</a>
+        </td>
+      </tr>
+      {% else %}
+      <tr><td colspan="8" class="text-center text-muted">No sessions yet.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}
