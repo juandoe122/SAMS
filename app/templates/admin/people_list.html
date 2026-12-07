@@ -25,6 +25,7 @@
         <th>Email</th>
         <th>{{ cfg.number_label }}</th>
         <th>Status</th>
+        {% if face_enrolled is not none %}<th>Face data</th>{% endif %}
         <th class="text-end">Actions</th>
       </tr>
     </thead>
@@ -41,8 +42,20 @@
           <span class="badge text-bg-secondary">Inactive</span>
           {% endif %}
         </td>
+        {% if face_enrolled is not none %}
+        <td>
+          {% if row.id in face_enrolled %}
+          <span class="badge text-bg-info">Enrolled</span>
+          {% else %}
+          <span class="badge text-bg-light text-dark border">None</span>
+          {% endif %}
+        </td>
+        {% endif %}
         <td class="text-end">
           <a class="btn btn-sm btn-outline-primary" href="{{ url_for(cfg.edit_endpoint, profile_id=row.id) }}">Edit</a>
+          {% if face_enrolled is not none and row.id in face_enrolled %}
+          <a class="btn btn-sm btn-outline-warning" href="{{ url_for('admin.student_face_delete', profile_id=row.id) }}">Delete face data</a>
+          {% endif %}
           <form method="post" action="{{ url_for(cfg.toggle_endpoint, profile_id=row.id) }}" class="d-inline">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             {% if row.user.is_active %}
@@ -54,7 +67,7 @@
         </td>
       </tr>
       {% else %}
-      <tr><td colspan="5" class="text-center text-muted">No {{ cfg.title|lower }} found.</td></tr>
+      <tr><td colspan="{{ 6 if face_enrolled is not none else 5 }}" class="text-center text-muted">No {{ cfg.title|lower }} found.</td></tr>
       {% endfor %}
     </tbody>
   </table>

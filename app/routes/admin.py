@@ -5,7 +5,9 @@ from sqlalchemy.exc import IntegrityError
 
 from ..extensions import db, login_manager
 from ..forms.admin import CourseForm, EnrollmentForm, PersonForm
-from ..models import Course, Enrollment, Student, Teacher, User
+from ..forms.face import DeleteFaceForm
+from ..models import Course, Enrollment, FaceEnrollment, Student, Teacher, User
+from ..services.face_data import count_templates, delete_face_enrollment
 from ..utils.audit import log_action
 
 bp = Blueprint("admin", __name__, url_prefix="/admin")
@@ -102,7 +104,12 @@ def _list_people(role):
             )
         )
     rows = db.session.scalars(stmt).all()
-    return render_template("admin/people_list.html", cfg=cfg, rows=rows, q=q)
+    face_enrolled = None  # hanya diisi untuk daftar student
+    if role == "student":
+        face_enrolled = set(
+            db.session.scalars(db.select(FaceEnrollment.student_id).where(FaceEnrollment.status == "active"))
+        )
+    return render_template("admin/people_list.html", cfg=cfg, rows=rows, q=q, face_enrolled=face_enrolled)
 
 
 def _create_person(role):
@@ -426,3 +433,26 @@ def enrollment_remove(course_id, enrollment_id):
     db.session.commit()
     flash(f"{name} was removed from the course.", "success")
     return redirect(url_for("admin.course_enrollments", course_id=course_id))
+
+# ---------- hapus data wajah mahasiswa ----------
+
+@bp.route("/students/<int:profile_id>/face/delete", methods=["GET", "POST"])
+def student_face_delete(profile_id):
+    student = db.get_or_404(Student, profile_id)
+    enrollment = db.session.scalar(
+        db.select(FaceEnrollment).filter_by(student_id=student.id, status="active")
+    )
+    if enrollment is None:
+        flash(f"{student.user.full_name} has no face data to delete.", "info")
+        return redirect(url_for("admin.students"))
+
+    form = DeleteFaceForm()
+    if form.validate_on_submit():
+        delete_face_enrollment(enrollment, deleted_by="admin")
+        db.session.commit()
+        flash(f"Face data of {student.user.full_name} was deleted.", "success")
+        return redirect(url_for("admin.students"))
+
+    return render_template(
+        "admin/face_delete.html", form=form, student=student, sample_count=count_templates(enrollment.id)
+    )

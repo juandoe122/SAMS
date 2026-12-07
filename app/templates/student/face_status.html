@@ -6,7 +6,7 @@
   <div class="card-body">
     {% if enrollment %}
     <p class="mb-2"><span class="badge text-bg-success">Enrolled</span></p>
-    <dl class="row mb-0">
+    <dl class="row mb-3">
       <dt class="col-sm-5">Enrolled on</dt>
       <dd class="col-sm-7">{{ enrollment.created_at.strftime('%Y-%m-%d %H:%M') }}</dd>
       <dt class="col-sm-5">Samples stored</dt>
@@ -14,6 +14,8 @@
       <dt class="col-sm-5">Consent version</dt>
       <dd class="col-sm-7">{{ enrollment.consent_text_version }}</dd>
     </dl>
+    <a class="btn btn-outline-danger" href="{{ url_for('face.delete_face') }}">Delete my face data</a>
+    <p class="small text-muted mt-2 mb-0">After deleting, you can enroll again at any time.</p>
     {% else %}
     <p class="mb-2"><span class="badge text-bg-secondary">Not enrolled</span></p>
     <p>

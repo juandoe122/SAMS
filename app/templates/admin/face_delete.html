@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Delete face data - Student Attendance Management System{% endblock %}
+{% block content %}
+<h1 class="h3 mb-3">Delete face data</h1>
+<div class="card shadow-sm border-danger" style="max-width: 640px;">
+  <div class="card-body">
+    <p>
+      You are about to permanently delete <strong>{{ sample_count }}</strong> face template(s) of
+      <strong>{{ student.user.full_name }}</strong> ({{ student.student_number }}).
+    </p>
+    <ul>
+      <li>The student will no longer be recognized by the attendance camera.</li>
+      <li>Past attendance records are not affected.</li>
+      <li>This cannot be undone. The student can enroll again from their own account.</li>
+    </ul>
+    <form method="post">
+      {{ form.hidden_tag() }}
+      <button class="btn btn-danger" type="submit">Yes, delete face data</button>
+      <a class="btn btn-link" href="{{ url_for('admin.students') }}">Cancel</a>
+    </form>
+  </div>
+</div>
+{% endblock %}

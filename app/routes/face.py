@@ -17,8 +17,9 @@ from sqlalchemy.exc import IntegrityError
 
 from ..extensions import db, login_manager
 from ..face_recognition.service import MAX_IMAGE_BYTES, get_face_service
-from ..forms.face import ConsentForm
+from ..forms.face import ConsentForm, DeleteFaceForm
 from ..models import FaceEnrollment, FaceTemplate, Student
+from ..services.face_data import count_templates, delete_face_enrollment
 from ..utils.audit import log_action
 from ..utils.consent import CONSENT_VERSION
 
@@ -110,6 +111,23 @@ def capture():
         return redirect(url_for("face.consent"))
     return render_template("student/face_capture.html", min_samples=MIN_SAMPLES, max_samples=MAX_SAMPLES)
 
+@bp.route("/delete", methods=["GET", "POST"])
+def delete_face():
+    student = _get_student()
+    enrollment = _active_enrollment(student.id)
+    if enrollment is None:
+        flash("You have no face data to delete.", "info")
+        return redirect(url_for("face.status"))
+
+    form = DeleteFaceForm()
+    if form.validate_on_submit():
+        delete_face_enrollment(enrollment, deleted_by="student")
+        db.session.commit()
+        session.pop("face_consent", None)
+        flash("Your face data was deleted. You can enroll again at any time.", "success")
+        return redirect(url_for("face.status"))
+
+    return render_template("student/face_delete.html", form=form, sample_count=count_templates(enrollment.id))
 
 # ---------- API untuk halaman capture ----------
 

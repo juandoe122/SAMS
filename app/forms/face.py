@@ -10,3 +10,8 @@ class ConsentForm(FlaskForm):
         validators=[DataRequired(message="You must tick this box to continue.")],
     )
     submit = SubmitField("Continue")
+
+
+
+class DeleteFaceForm(FlaskForm):
+    """Tidak punya kolom: hanya membawa token CSRF untuk halaman konfirmasi hapus."""
