@@ -72,3 +72,27 @@ def decide(scores, threshold=DEFAULT_THRESHOLD, margin=DEFAULT_MARGIN):
 
 def match_probe(probe, gallery, threshold=DEFAULT_THRESHOLD, margin=DEFAULT_MARGIN):
     return decide(score_gallery(probe, gallery), threshold, margin)
+
+
+
+
+def classify(result, threshold, review_band):
+    """Kelompokkan MatchResult menjadi tindakan absensi.
+
+    match     : cukup yakin -> dicatat otomatis
+    review    : skor tepat di bawah threshold (dalam `review_band`) -> instruktur yang memutuskan
+    ambiguous : dua kandidat terlalu mirip -> tidak ditempelkan ke siapa pun
+    unknown   : tidak dikenali -> hanya dihitung, tidak pernah ditempelkan ke mahasiswa
+    """
+    if result.reason == "match":
+        return "match"
+    if result.reason == "ambiguous":
+        return "ambiguous"
+    # Toleransi kecil 1e-9 supaya batas tepat tidak meleset karena pembulatan bilangan desimal.
+    if (
+        result.reason == "below_threshold"
+        and result.score is not None
+        and threshold - result.score <= review_band + 1e-9
+    ):
+        return "review"
+    return "unknown"

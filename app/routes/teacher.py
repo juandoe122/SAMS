@@ -1,10 +1,21 @@
-from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
+from flask import Blueprint, abort, current_app, flash, jsonify, redirect, render_template, request, url_for
 from flask_login import current_user
 from sqlalchemy import and_, func
 from sqlalchemy.exc import IntegrityError
 
 from ..extensions import db, login_manager
-from ..models import AttendanceRecord, AttendanceSession, Course, Enrollment, Student, Teacher, User
+from ..face_recognition.service import MAX_IMAGE_BYTES
+from ..models import (
+    AttendanceRecord,
+    AttendanceSession,
+    Course,
+    Enrollment,
+    FaceEnrollment,
+    Student,
+    Teacher,
+    User,
+)
+from ..services.recognition import recognize_frame
 from ..utils.audit import log_action
 
 bp = Blueprint("teacher", __name__, url_prefix="/teacher")
@@ -158,11 +169,9 @@ def course_sessions(course_id):
 
 # ---------- detail sesi, koreksi manual, akhiri sesi ----------
 
-@bp.get("/sessions/<int:session_id>")
-def session_detail(session_id):
-    teacher = _get_teacher()
-    attendance_session = _own_session_or_404(session_id, teacher)
 
+def _roster_context(attendance_session):
+    """Data untuk tabel absensi. Dipakai halaman sesi dan potongan HTML hasil pengenalan wajah."""
     roster = db.session.execute(
         db.select(Student, User, AttendanceRecord)
         .select_from(Student)
@@ -180,14 +189,84 @@ def session_detail(session_id):
     for _student, _user, record in roster:
         counts[record.status if record is not None else "none"] += 1
 
+    student_ids = [student.id for student, _user, _record in roster]
+    face_enrolled = set()
+    if student_ids:
+        face_enrolled = set(
+            db.session.scalars(
+                db.select(FaceEnrollment.student_id).where(
+                    FaceEnrollment.status == "active", FaceEnrollment.student_id.in_(student_ids)
+                )
+            )
+        )
+
+    return {
+        "attendance_session": attendance_session,
+        "roster": roster,
+        "counts": counts,
+        "face_enrolled": face_enrolled,
+        "max_note": MAX_NOTE_LENGTH,
+    }
+
+
+@bp.get("/sessions/<int:session_id>")
+def session_detail(session_id):
+    teacher = _get_teacher()
+    attendance_session = _own_session_or_404(session_id, teacher)
+    config = current_app.config
     return render_template(
         "teacher/session.html",
-        attendance_session=attendance_session,
         course=attendance_session.course,
-        roster=roster,
-        counts=counts,
-        max_note=MAX_NOTE_LENGTH,
+        threshold=config["FACE_MATCH_THRESHOLD"],
+        review_band=config["FACE_REVIEW_BAND"],
+        validated=config["FACE_THRESHOLD_VALIDATED"],
+        **_roster_context(attendance_session),
     )
+
+
+@bp.post("/sessions/<int:session_id>/recognize")
+def recognize(session_id):
+    """Terima satu frame dari kamera browser dan catat absensi untuk wajah yang dikenali."""
+    teacher = _get_teacher()
+    # Kunci baris sesi supaya tidak berbenturan dengan 'End session'.
+    attendance_session = _own_session_or_404(session_id, teacher, lock=True)
+    if attendance_session.status != "open":
+        db.session.rollback()
+        return jsonify(ok=False, message="This session has ended."), 409
+
+    upload = request.files.get("frame")
+    if upload is None:
+        db.session.rollback()
+        return jsonify(ok=False, message="No image was received."), 400
+    data = upload.stream.read(MAX_IMAGE_BYTES + 1)
+
+    try:
+        outcome = recognize_frame(attendance_session, data)
+    except Exception:
+        db.session.rollback()
+        current_app.logger.exception("Face recognition failed")
+        return jsonify(ok=False, message="Face processing failed. Please try again."), 500
+
+    if outcome.invalid_image:
+        return jsonify(ok=False, message="The image could not be read."), 400
+
+    payload = {
+        "ok": True,
+        "gallery_students": outcome.gallery_students,
+        "skipped_faces": outcome.skipped_faces,
+        "faces": [
+            {
+                "kind": o.kind,
+                "name": o.name,
+                "status": o.status,
+                "score": round(o.score, 3) if o.score is not None else None,
+            }
+            for o in outcome.outcomes
+        ],
+    }
+    if outcome.changed:
+        payload["roster_html"] = render_template("teacher/_roster.html", **_roster_context(attendance_session))
+    return jsonify(payload)
 
 
 @bp.post("/sessions/<int:session_id>/students/<int:student_id>/mark")

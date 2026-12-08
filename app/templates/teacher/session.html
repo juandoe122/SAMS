@@ -1,7 +1,6 @@
 {% extends "base.html" %}
 {% block title %}Session {{ course.code }} - Student Attendance Management System{% endblock %}
 {% block content %}
-{% set badge = {'present': 'success', 'late': 'warning text-dark', 'absent': 'danger', 'needs_review': 'info text-dark'} %}
 {% set s = attendance_session %}
 <div class="mb-3">
   <a href="{{ url_for('teacher.courses') }}" class="small">&larr; Back to my courses</a>
@@ -26,20 +25,49 @@
   </div>
 </div>
 
+{% if s.status == 'open' %}
+<div class="card shadow-sm mb-3" id="recognition-app"
+     data-csrf="{{ csrf_token() }}"
+     data-url="{{ url_for('teacher.recognize', session_id=s.id) }}">
+  <div class="card-body">
+    <div class="row g-3">
+      <div class="col-lg-5">
+        <div class="ratio ratio-16x9 bg-dark rounded overflow-hidden">
+          <video id="rc-video" autoplay playsinline muted style="transform: scaleX(-1); object-fit: cover;"></video>
+        </div>
+        <canvas id="rc-canvas" class="d-none"></canvas>
+        <div class="mt-2 d-flex flex-wrap gap-2">
+          <button id="rc-camera" class="btn btn-primary btn-sm" type="button">Start camera</button>
+          <button id="rc-toggle" class="btn btn-success btn-sm" type="button" disabled>Start recognition</button>
+        </div>
+      </div>
+      <div class="col-lg-7">
+        <h2 class="h5">Face recognition</h2>
+        <div id="rc-status" class="alert alert-secondary py-2 small" role="status">The camera is off.</div>
+        <ul id="rc-log" class="list-unstyled small mb-2"></ul>
+        <p class="small text-muted mb-1">
+          Match threshold {{ '%.3f'|format(threshold) }}:
+          {% if validated %}validated on test data (see docs/evaluation.md).
+          {% else %}<strong>initial value, not yet validated on real data.</strong> Check the results and correct them manually when needed.{% endif %}
+          Matches within {{ '%.2f'|format(review_band) }} below the threshold are marked "Needs review".
+        </p>
+        <p class="small text-muted mb-0">
+          Camera frames are processed in memory to find faces and are not saved. Faces that are not recognized are
+          never assigned to a student. Only students of this course who enrolled their face can be recognized.
+        </p>
+      </div>
+    </div>
+  </div>
+</div>
+{% endif %}
+
 <div class="row g-3 mb-3">
   <div class="col-lg-8">
-    <div class="d-flex flex-wrap gap-2">
-      <span class="badge text-bg-success fs-6">Present {{ counts.present }}</span>
-      <span class="badge text-bg-warning text-dark fs-6">Late {{ counts.late }}</span>
-      <span class="badge text-bg-danger fs-6">Absent {{ counts.absent }}</span>
-      <span class="badge text-bg-info text-dark fs-6">Needs review {{ counts.needs_review }}</span>
-      <span class="badge text-bg-secondary fs-6">Not recorded {{ counts.none }}</span>
-    </div>
-    <p class="small text-muted mt-2 mb-0">
-      Automatic face recognition will be added in the next step. For now you can record and correct attendance manually below.
-    </p>
+    {% if s.status != 'open' %}
+    <p class="small text-muted mb-0">This session has ended. You can still correct records manually below.</p>
+    {% endif %}
   </div>
-  <div class="col-lg-4">
+  <div class="col-lg-4 ms-lg-auto">
     <div class="card card-body py-2 small">
       <strong>Status rules</strong>
       <div>Present: recorded within {{ s.late_after_minutes }} min of the session start.</div>
@@ -50,52 +78,166 @@
   </div>
 </div>
 
-<div class="table-responsive">
-  <table class="table table-striped align-middle bg-white">
-    <thead>
-      <tr>
-        <th>Student</th>
-        <th>Student number</th>
-        <th>Status</th>
-        <th>Recorded</th>
-        <th>Method</th>
-        <th class="text-end">Record manually</th>
-      </tr>
-    </thead>
-    <tbody>
-      {% for student, user, record in roster %}
-      <tr>
-        <td>{{ user.full_name }}</td>
-        <td>{{ student.student_number }}</td>
-        <td>
-          {% if record %}
-          <span class="badge text-bg-{{ badge[record.status] }}">{{ record.status|replace('_', ' ')|capitalize }}</span>
-          {% else %}
-          <span class="badge text-bg-secondary">Not recorded</span>
-          {% endif %}
-          {% if record and record.note %}<div class="small text-muted">{{ record.note }}</div>{% endif %}
-        </td>
-        <td>{% if record %}{{ record.recorded_at|localtime('%H:%M:%S') }}{% else %}-{% endif %}</td>
-        <td>{% if record %}{{ record.method|capitalize }}{% else %}-{% endif %}</td>
-        <td class="text-end">
-          <form method="post" action="{{ url_for('teacher.mark', session_id=s.id, student_id=student.id) }}"
-                class="d-flex gap-1 justify-content-end">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-            <select name="status" class="form-select form-select-sm" style="width: 110px;" aria-label="Status">
-              {% for value, label in [('present', 'Present'), ('late', 'Late'), ('absent', 'Absent')] %}
-              <option value="{{ value }}" {% if record and record.status == value %}selected{% endif %}>{{ label }}</option>
-              {% endfor %}
-            </select>
-            <input type="text" name="note" maxlength="{{ max_note }}" class="form-control form-control-sm"
-                   style="width: 160px;" placeholder="Note (optional)" aria-label="Note">
-            <button class="btn btn-sm btn-outline-primary" type="submit">Save</button>
-          </form>
-        </td>
-      </tr>
-      {% else %}
-      <tr><td colspan="6" class="text-center text-muted">No students are enrolled in this course.</td></tr>
-      {% endfor %}
-    </tbody>
-  </table>
+<div id="roster">
+  {% include "teacher/_roster.html" %}
 </div>
+
+{% if s.status == 'open' %}
+<script>
+(function () {
+  var app = document.getElementById("recognition-app");
+  if (!app) { return; }
+  var url = app.dataset.url;
+  var csrf = app.dataset.csrf;
+
+  var video = document.getElementById("rc-video");
+  var canvas = document.getElementById("rc-canvas");
+  var btnCamera = document.getElementById("rc-camera");
+  var btnToggle = document.getElementById("rc-toggle");
+  var statusEl = document.getElementById("rc-status");
+  var logEl = document.getElementById("rc-log");
+  var rosterEl = document.getElementById("roster");
+
+  var INTERVAL_MS = 2000;
+  var MAX_SIDE = 1280;
+  var LABELS = { present: "Present", late: "Late", needs_review: "Needs review" };
+
+  var stream = null;
+  var running = false;
+  var timer = null;
+
+  function say(text, kind) {
+    statusEl.textContent = text;
+    statusEl.className = "alert py-2 small alert-" + kind;
+  }
+
+  function addLog(text) {
+    var li = document.createElement("li");
+    li.textContent = new Date().toLocaleTimeString() + "  " + text;
+    logEl.insertBefore(li, logEl.firstChild);
+    while (logEl.children.length > 8) { logEl.removeChild(logEl.lastChild); }
+  }
+
+  function render() {
+    btnCamera.disabled = stream !== null;
+    btnToggle.disabled = stream === null;
+    btnToggle.textContent = running ? "Stop recognition" : "Start recognition";
+  }
+
+  async function readJson(res) {
+    try { return await res.json(); }
+    catch (err) { return { message: "Unexpected server response (" + res.status + ")." }; }
+  }
+
+  async function startCamera() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      say("This browser cannot access the camera on this page. Open http://localhost:5000 in a modern browser.", "danger");
+      return;
+    }
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        video: { width: { ideal: 1280 }, height: { ideal: 720 } },
+        audio: false
+      });
+      video.srcObject = stream;
+      say("Camera ready. Click \"Start recognition\".", "info");
+    } catch (err) {
+      stream = null;
+      var message = "Could not start the camera.";
+      if (err && err.name === "NotAllowedError") { message = "Camera permission was denied. Allow camera access and try again."; }
+      else if (err && err.name === "NotFoundError") { message = "No camera was found on this device."; }
+      say(message, "danger");
+    }
+    render();
+  }
+
+  function stopCamera() {
+    if (stream) { stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; }
+    video.srcObject = null;
+  }
+
+  function stopLoop() {
+    running = false;
+    if (timer) { clearTimeout(timer); timer = null; }
+    render();
+  }
+
+  function grabFrame() {
+    var w = video.videoWidth, h = video.videoHeight;
+    var scale = Math.min(1, MAX_SIDE / Math.max(w, h));
+    canvas.width = Math.round(w * scale);
+    canvas.height = Math.round(h * scale);
+    canvas.getContext("2d").drawImage(video, 0, 0, canvas.width, canvas.height);
+    return new Promise(function (resolve) { canvas.toBlob(resolve, "image/jpeg", 0.85); });
+  }
+
+  function handle(data) {
+    var n = { recorded: 0, upgraded: 0, already: 0, review: 0, unknown: 0, ambiguous: 0, too_small: 0 };
+    data.faces.forEach(function (f) {
+      n[f.kind] += 1;
+      if (f.kind === "recorded") { addLog("Recorded: " + f.name + " - " + LABELS[f.status] + " (score " + f.score + ")"); }
+      else if (f.kind === "upgraded") { addLog("Confirmed: " + f.name + " - " + LABELS[f.status] + " (score " + f.score + ")"); }
+      else if (f.kind === "review") { addLog("Needs review: " + f.name + " (score " + f.score + ")"); }
+    });
+    if (data.roster_html) { rosterEl.innerHTML = data.roster_html; }
+
+    if (data.gallery_students === 0) {
+      say("None of the students in this course have enrolled their face yet. Record attendance manually.", "warning");
+      return;
+    }
+    if (data.faces.length === 0) { say("No face in view.", "secondary"); return; }
+
+    var parts = [data.faces.length + " face(s)"];
+    if (n.recorded + n.upgraded) { parts.push((n.recorded + n.upgraded) + " recorded"); }
+    if (n.already) { parts.push(n.already + " already recorded"); }
+    if (n.review) { parts.push(n.review + " need review"); }
+    if (n.unknown) { parts.push(n.unknown + " not recognized"); }
+    if (n.ambiguous) { parts.push(n.ambiguous + " ambiguous (not assigned)"); }
+    if (n.too_small) { parts.push(n.too_small + " too small, move closer"); }
+    if (data.skipped_faces) { parts.push(data.skipped_faces + " skipped (too many faces)"); }
+    say(parts.join(", ") + ".", (n.unknown || n.ambiguous || n.review) ? "warning" : "success");
+  }
+
+  async function tick() {
+    if (!running) { return; }
+    if (!video.videoWidth) {
+      say("Waiting for the camera...", "secondary");
+      timer = setTimeout(tick, 500);
+      return;
+    }
+    try {
+      var blob = await grabFrame();
+      var form = new FormData();
+      form.append("frame", blob, "frame.jpg");
+      var res = await fetch(url, { method: "POST", headers: { "X-CSRFToken": csrf }, body: form, credentials: "same-origin" });
+      var data = await readJson(res);
+      if (res.status === 409) {
+        say(data.message || "This session has ended.", "warning");
+        stopLoop();
+        stopCamera();
+        setTimeout(function () { window.location.reload(); }, 1500);
+        return;
+      }
+      if (!res.ok || !data.ok) { say(data.message || "The server could not process the frame.", "danger"); }
+      else { handle(data); }
+    } catch (err) {
+      say("Could not reach the server.", "danger");
+    }
+    if (running) { timer = setTimeout(tick, INTERVAL_MS); }
+  }
+
+  function toggle() {
+    if (running) { stopLoop(); say("Recognition paused.", "secondary"); return; }
+    running = true;
+    render();
+    tick();
+  }
+
+  btnCamera.addEventListener("click", startCamera);
+  btnToggle.addEventListener("click", toggle);
+  window.addEventListener("pagehide", function () { stopLoop(); stopCamera(); });
+  render();
+})();
+</script>
+{% endif %}
 {% endblock %}

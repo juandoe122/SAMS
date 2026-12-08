@@ -1,0 +1,70 @@
+{% set badge = {'present': 'success', 'late': 'warning text-dark', 'absent': 'danger', 'needs_review': 'info text-dark'} %}
+{% set s = attendance_session %}
+<div class="d-flex flex-wrap gap-2 mb-3">
+  <span class="badge text-bg-success fs-6">Present {{ counts.present }}</span>
+  <span class="badge text-bg-warning text-dark fs-6">Late {{ counts.late }}</span>
+  <span class="badge text-bg-danger fs-6">Absent {{ counts.absent }}</span>
+  <span class="badge text-bg-info text-dark fs-6">Needs review {{ counts.needs_review }}</span>
+  <span class="badge text-bg-secondary fs-6">Not recorded {{ counts.none }}</span>
+</div>
+
+<div class="table-responsive">
+  <table class="table table-striped align-middle bg-white">
+    <thead>
+      <tr>
+        <th>Student</th>
+        <th>Student number</th>
+        <th>Face</th>
+        <th>Status</th>
+        <th>Recorded</th>
+        <th>Method</th>
+        <th class="text-end">Record manually</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for student, user, record in roster %}
+      <tr>
+        <td>{{ user.full_name }}</td>
+        <td>{{ student.student_number }}</td>
+        <td>
+          {% if student.id in face_enrolled %}
+          <span class="badge text-bg-light text-dark border">Enrolled</span>
+          {% else %}
+          <span class="badge text-bg-light text-muted border">Not enrolled</span>
+          {% endif %}
+        </td>
+        <td>
+          {% if record %}
+          <span class="badge text-bg-{{ badge[record.status] }}">{{ record.status|replace('_', ' ')|capitalize }}</span>
+          {% else %}
+          <span class="badge text-bg-secondary">Not recorded</span>
+          {% endif %}
+          {% if record and record.note %}<div class="small text-muted">{{ record.note }}</div>{% endif %}
+        </td>
+        <td>{% if record %}{{ record.recorded_at|localtime('%H:%M:%S') }}{% else %}-{% endif %}</td>
+        <td>
+          {% if record %}
+          {{ record.method|capitalize }}{% if record.match_score is not none %} <span class="small text-muted">({{ '%.2f'|format(record.match_score) }})</span>{% endif %}
+          {% else %}-{% endif %}
+        </td>
+        <td class="text-end">
+          <form method="post" action="{{ url_for('teacher.mark', session_id=s.id, student_id=student.id) }}"
+                class="d-flex gap-1 justify-content-end">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <select name="status" class="form-select form-select-sm" style="width: 110px;" aria-label="Status">
+              {% for value, label in [('present', 'Present'), ('late', 'Late'), ('absent', 'Absent')] %}
+              <option value="{{ value }}" {% if record and record.status == value %}selected{% endif %}>{{ label }}</option>
+              {% endfor %}
+            </select>
+            <input type="text" name="note" maxlength="{{ max_note }}" class="form-control form-control-sm"
+                   style="width: 160px;" placeholder="Note (optional)" aria-label="Note">
+            <button class="btn btn-sm btn-outline-primary" type="submit">Save</button>
+          </form>
+        </td>
+      </tr>
+      {% else %}
+      <tr><td colspan="7" class="text-center text-muted">No students are enrolled in this course.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
