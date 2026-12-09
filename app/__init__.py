@@ -42,6 +42,7 @@ def create_app(config_class=Config):
     from .routes.health import bp as health_bp
     from .routes.main import bp as main_bp
     from .routes.teacher import bp as teacher_bp
+    from .routes.reports import bp as reports_bp
 
     app.register_blueprint(health_bp)
     app.register_blueprint(auth_bp)
@@ -49,6 +50,7 @@ def create_app(config_class=Config):
     app.register_blueprint(admin_bp)
     app.register_blueprint(face_bp)
     app.register_blueprint(teacher_bp)
+    app.register_blueprint(reports_bp)
 
     @app.errorhandler(403)
     def forbidden(error):

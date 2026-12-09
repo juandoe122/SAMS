@@ -1,0 +1,187 @@
+{% extends "base.html" %}
+{% block title %}Reports - Student Attendance Management System{% endblock %}
+{% block content %}
+{% set badge = {'present': 'success', 'late': 'warning text-dark', 'absent': 'danger', 'needs_review': 'info text-dark'} %}
+{% set methods = {'face': 'Face recognition', 'manual': 'Manual', 'system': 'Automatic'} %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <h1 class="h3 mb-0">Attendance reports</h1>
+  <a class="btn btn-outline-success" href="{{ url_for('reports.export', **args) }}">Export CSV</a>
+</div>
+
+<ul class="nav nav-tabs mb-3">
+  {% for value, label in [('records', 'Records'), ('students', 'By student'), ('weekly', 'By week')] %}
+  <li class="nav-item">
+    <a class="nav-link {% if filters.view == value %}active{% endif %}"
+       href="{{ url_for('reports.report', **dict(args, view=value)) }}">{{ label }}</a>
+  </li>
+  {% endfor %}
+</ul>
+
+<form method="get" class="row g-2 align-items-end mb-3">
+  <input type="hidden" name="view" value="{{ filters.view }}">
+  <div class="col-md-3">
+    <label class="form-label small mb-0" for="r-course">Course</label>
+    <select id="r-course" name="course" class="form-select form-select-sm">
+      <option value="">All courses</option>
+      {% for c in courses %}
+      <option value="{{ c.id }}" {% if filters.course_id == c.id %}selected{% endif %}>{{ c.code }} - {{ c.name }} ({{ c.semester }})</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="col-md-3">
+    <label class="form-label small mb-0" for="r-q">Student (name, email, or number)</label>
+    <input id="r-q" type="search" name="q" value="{{ filters.q }}" maxlength="100" class="form-control form-control-sm">
+  </div>
+  {% if filters.view == 'records' %}
+  <div class="col-md-2">
+    <label class="form-label small mb-0" for="r-status">Status</label>
+    <select id="r-status" name="status" class="form-select form-select-sm">
+      <option value="">Any</option>
+      {% for s in statuses %}
+      <option value="{{ s }}" {% if filters.status == s %}selected{% endif %}>{{ s|replace('_', ' ')|capitalize }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  {% endif %}
+  <div class="col-md-2">
+    <label class="form-label small mb-0" for="r-from">From</label>
+    <input id="r-from" type="date" name="from_date" value="{{ filters.raw_from }}" class="form-control form-control-sm">
+  </div>
+  <div class="col-md-2">
+    <label class="form-label small mb-0" for="r-to">To</label>
+    <input id="r-to" type="date" name="to_date" value="{{ filters.raw_to }}" class="form-control form-control-sm">
+  </div>
+  <div class="col-auto">
+    <button class="btn btn-sm btn-outline-secondary" type="submit">Filter</button>
+    <a class="btn btn-sm btn-link" href="{{ url_for('reports.report', view=filters.view) }}">Clear</a>
+  </div>
+</form>
+
+{% if filters.view == 'records' %}
+<div class="table-responsive">
+  <table class="table table-striped align-middle bg-white">
+    <thead>
+      <tr>
+        <th>Date</th>
+        <th>Course</th>
+        <th>Student</th>
+        <th>Status</th>
+        <th>Recorded</th>
+        <th>How</th>
+        <th>Session</th>
+        <th>Note</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for r in pagination.items %}
+      <tr>
+        <td>{{ r.session.session_date.strftime('%Y-%m-%d') }}</td>
+        <td>{{ r.session.course.code }}</td>
+        <td>{{ r.student.user.full_name }} <span class="text-muted small">{{ r.student.student_number }}</span></td>
+        <td><span class="badge text-bg-{{ badge[r.status] }}">{{ r.status|replace('_', ' ')|capitalize }}</span></td>
+        <td>{{ r.recorded_at|localtime('%Y-%m-%d %H:%M') }}</td>
+        <td>{{ methods.get(r.method, r.method) }}</td>
+        <td>{{ r.session.status|capitalize }}</td>
+        <td class="small text-muted">{{ r.note or '' }}</td>
+      </tr>
+      {% else %}
+      <tr><td colspan="8" class="text-center text-muted">No records match these filters.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+<p class="small text-muted">{{ pagination.total }} record(s). Includes sessions that are still in progress.</p>
+
+{% if pagination.pages > 1 %}
+<nav aria-label="Report pages">
+  <ul class="pagination pagination-sm">
+    <li class="page-item {% if not pagination.has_prev %}disabled{% endif %}">
+      {% if pagination.has_prev %}<a class="page-link" href="{{ url_for('reports.report', page=pagination.prev_num, **args) }}">Previous</a>
+      {% else %}<span class="page-link">Previous</span>{% endif %}
+    </li>
+    <li class="page-item disabled"><span class="page-link">Page {{ pagination.page }} of {{ pagination.pages }}</span></li>
+    <li class="page-item {% if not pagination.has_next %}disabled{% endif %}">
+      {% if pagination.has_next %}<a class="page-link" href="{{ url_for('reports.report', page=pagination.next_num, **args) }}">Next</a>
+      {% else %}<span class="page-link">Next</span>{% endif %}
+    </li>
+  </ul>
+</nav>
+{% endif %}
+
+{% elif filters.view == 'students' %}
+<div class="table-responsive">
+  <table class="table table-striped align-middle bg-white">
+    <thead>
+      <tr>
+        <th>Course</th>
+        <th>Student</th>
+        <th class="text-end">Sessions</th>
+        <th class="text-end">Present</th>
+        <th class="text-end">Late</th>
+        <th class="text-end">Absent</th>
+        <th class="text-end">Needs review</th>
+        <th class="text-end">Attendance</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for d in rows %}
+      <tr>
+        <td>{{ d.code }} <span class="text-muted small">{{ d.semester }}</span></td>
+        <td>{{ d.full_name }} <span class="text-muted small">{{ d.student_number }}</span></td>
+        <td class="text-end">{{ d.total }}</td>
+        <td class="text-end">{{ d.present }}</td>
+        <td class="text-end">{{ d.late }}</td>
+        <td class="text-end">{{ d.absent }}</td>
+        <td class="text-end">{{ d.needs_review }}</td>
+        <td class="text-end">{% if d.rate is none %}-{% else %}<strong>{{ '%.0f'|format(d.rate * 100) }}%</strong>{% endif %}</td>
+      </tr>
+      {% else %}
+      <tr><td colspan="8" class="text-center text-muted">No finished sessions match these filters.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+<p class="small text-muted">
+  Only finished sessions are counted. Attendance = (present + late) / (present + late + absent).
+  Records marked "needs review" are not counted until they are decided.
+</p>
+
+{% else %}
+<div class="table-responsive">
+  <table class="table table-striped align-middle bg-white">
+    <thead>
+      <tr>
+        <th>Week starting (Monday)</th>
+        <th>Course</th>
+        <th class="text-end">Sessions</th>
+        <th class="text-end">Present</th>
+        <th class="text-end">Late</th>
+        <th class="text-end">Absent</th>
+        <th class="text-end">Needs review</th>
+        <th class="text-end">Attendance</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for d in rows %}
+      <tr>
+        <td>{{ d.week_start.strftime('%Y-%m-%d') }}</td>
+        <td>{{ d.code }} - {{ d.name }} <span class="text-muted small">{{ d.semester }}</span></td>
+        <td class="text-end">{{ d.sessions }}</td>
+        <td class="text-end">{{ d.present }}</td>
+        <td class="text-end">{{ d.late }}</td>
+        <td class="text-end">{{ d.absent }}</td>
+        <td class="text-end">{{ d.needs_review }}</td>
+        <td class="text-end">{% if d.rate is none %}-{% else %}<strong>{{ '%.0f'|format(d.rate * 100) }}%</strong>{% endif %}</td>
+      </tr>
+      {% else %}
+      <tr><td colspan="8" class="text-center text-muted">No finished sessions match these filters.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+<p class="small text-muted">
+  Weeks start on Monday and are based on the session date. Only finished sessions are counted.
+  Attendance = (present + late) / (present + late + absent).
+</p>
+{% endif %}
+{% endblock %}
