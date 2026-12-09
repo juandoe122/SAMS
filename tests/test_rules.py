@@ -48,6 +48,23 @@ class ClassifyTests(unittest.TestCase):
         result = decide({"a": 0.399}, self.THRESHOLD)
         self.assertEqual(classify(result, self.THRESHOLD, 0.0), "unknown")
 
+class RateAndWeekTests(unittest.TestCase):
+    def test_rate_counts_present_and_late_as_attended(self):
+        from app.utils.attendance_rules import attendance_rate
 
+        self.assertAlmostEqual(attendance_rate(2, 1, 1), 0.75)
+        self.assertEqual(attendance_rate(0, 0, 0), None)
+        self.assertEqual(attendance_rate(0, 0, 3), 0.0)
+        self.assertEqual(attendance_rate(4, 0, 0), 1.0)
+
+    def test_week_starts_on_monday(self):
+        from datetime import date
+
+        from app.utils.attendance_rules import week_start
+
+        self.assertEqual(week_start(date(2026, 12, 9)), date(2026, 12, 7))  # Rabu -> Senin
+        self.assertEqual(week_start(date(2026, 12, 7)), date(2026, 12, 7))  # Senin
+        self.assertEqual(week_start(date(2026, 12, 13)), date(2026, 12, 7))  # Minggu
+        
 if __name__ == "__main__":
     unittest.main()

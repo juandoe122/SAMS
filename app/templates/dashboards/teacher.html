@@ -1,0 +1,109 @@
+{% extends "base.html" %}
+{% block title %}Teacher dashboard - Student Attendance Management System{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <h1 class="h3 mb-0">Teacher dashboard</h1>
+  <a class="btn btn-primary" href="{{ url_for('teacher.courses') }}">My courses and sessions</a>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-sm-4">
+    <div class="card shadow-sm"><div class="card-body py-3">
+      <div class="text-muted small">Assigned courses</div>
+      <div class="fs-3">{{ overview.courses|length }}</div>
+    </div></div>
+  </div>
+  <div class="col-sm-4">
+    <div class="card shadow-sm"><div class="card-body py-3">
+      <div class="text-muted small">Sessions open now</div>
+      <div class="fs-3">{{ overview.open_total }}</div>
+    </div></div>
+  </div>
+  <div class="col-sm-4">
+    <div class="card shadow-sm"><div class="card-body py-3">
+      <div class="text-muted small">Records needing review</div>
+      <div class="fs-3">{{ overview.pending_total }}</div>
+    </div></div>
+  </div>
+</div>
+
+<h2 class="h5">Class attendance summary</h2>
+<div class="table-responsive mb-1">
+  <table class="table table-striped align-middle bg-white">
+    <thead>
+      <tr>
+        <th>Course</th>
+        <th>Semester</th>
+        <th class="text-end">Students</th>
+        <th class="text-end">Finished sessions</th>
+        <th class="text-end">Average attendance</th>
+        <th class="text-end">Needs review</th>
+        <th class="text-end">Actions</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in overview.courses %}
+      <tr>
+        <td>{{ row.course.code }} - {{ row.course.name }}
+          {% if not row.course.is_active %}<span class="badge text-bg-secondary">Inactive</span>{% endif %}</td>
+        <td>{{ row.course.semester }}</td>
+        <td class="text-end">{{ row.students }}</td>
+        <td class="text-end">{{ row.closed }}</td>
+        <td class="text-end">{% if row.rate is none %}-{% else %}<strong>{{ '%.0f'|format(row.rate * 100) }}%</strong>{% endif %}</td>
+        <td class="text-end">{{ row.pending }}</td>
+        <td class="text-end">
+          {% if row.open_session %}
+          <a class="btn btn-sm btn-success" href="{{ url_for('teacher.session_detail', session_id=row.open_session.id) }}">Open session</a>
+          {% endif %}
+          <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('teacher.course_sessions', course_id=row.course.id) }}">Sessions</a>
+        </td>
+      </tr>
+      {% else %}
+      <tr><td colspan="7" class="text-center text-muted">No courses are assigned to you yet.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+<p class="small text-muted mb-4">
+  Average attendance = (present + late) / (present + late + absent) over finished sessions.
+  Records marked "needs review" are not counted until you decide.
+</p>
+
+<h2 class="h5">Recent sessions</h2>
+<div class="table-responsive">
+  <table class="table table-striped align-middle bg-white">
+    <thead>
+      <tr>
+        <th>Course</th>
+        <th>Started</th>
+        <th>Status</th>
+        <th class="text-end">Present</th>
+        <th class="text-end">Late</th>
+        <th class="text-end">Absent</th>
+        <th class="text-end">Needs review</th>
+        <th></th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for s in overview.recent %}
+      {% set c = overview.recent_counts.get(s.id, {}) %}
+      <tr>
+        <td>{{ s.course.code }}</td>
+        <td>{{ s.started_at|localtime }}</td>
+        <td>
+          {% if s.status == 'open' %}<span class="badge text-bg-success">Open</span>
+          {% else %}<span class="badge text-bg-secondary">Closed</span>{% endif %}
+        </td>
+        <td class="text-end">{{ c.get('present', 0) }}</td>
+        <td class="text-end">{{ c.get('late', 0) }}</td>
+        <td class="text-end">{{ c.get('absent', 0) }}</td>
+        <td class="text-end">{{ c.get('needs_review', 0) }}</td>
+        <td class="text-end"><a class="btn btn-sm btn-outline-primary" href="{{ url_for('teacher.session_detail', session_id=s.id) }}">Open</a></td>
+      </tr>
+      {% else %}
+      <tr><td colspan="8" class="text-center text-muted">No sessions yet.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

@@ -1,0 +1,140 @@
+{% extends "base.html" %}
+{% block title %}My attendance - Student Attendance Management System{% endblock %}
+{% block content %}
+{% set badge = {'present': 'success', 'late': 'warning text-dark', 'absent': 'danger', 'needs_review': 'info text-dark'} %}
+{% set methods = {'face': 'Face recognition', 'manual': 'Manual', 'system': 'Automatic'} %}
+<h1 class="h3 mb-3">My attendance</h1>
+
+<div class="card shadow-sm mb-4">
+  <div class="card-body">
+    <h2 class="h5">My profile</h2>
+    <dl class="row mb-0">
+      <dt class="col-sm-3">Name</dt>
+      <dd class="col-sm-9">{{ current_user.full_name }}</dd>
+      <dt class="col-sm-3">Email</dt>
+      <dd class="col-sm-9">{{ current_user.email }}</dd>
+      <dt class="col-sm-3">Student number</dt>
+      <dd class="col-sm-9">{{ student.student_number }}</dd>
+      <dt class="col-sm-3">Face enrollment</dt>
+      <dd class="col-sm-9 mb-0">
+        {% if face_enrolled %}<span class="badge text-bg-success">Enrolled</span>
+        {% else %}<span class="badge text-bg-secondary">Not enrolled</span>{% endif %}
+        <a class="ms-2 small" href="{{ url_for('face.status') }}">Manage</a>
+      </dd>
+    </dl>
+  </div>
+</div>
+
+<h2 class="h5">Summary per course</h2>
+<div class="table-responsive mb-1">
+  <table class="table table-striped align-middle bg-white">
+    <thead>
+      <tr>
+        <th>Course</th>
+        <th>Semester</th>
+        <th class="text-end">Sessions counted</th>
+        <th class="text-end">Present</th>
+        <th class="text-end">Late</th>
+        <th class="text-end">Absent</th>
+        <th class="text-end">Needs review</th>
+        <th class="text-end">Attendance</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in summary %}
+      <tr>
+        <td>{{ row.code }} - {{ row.name }}</td>
+        <td>{{ row.semester }}</td>
+        <td class="text-end">{{ row.counted }}</td>
+        <td class="text-end">{{ row.present }}</td>
+        <td class="text-end">{{ row.late }}</td>
+        <td class="text-end">{{ row.absent }}</td>
+        <td class="text-end">{{ row.needs_review }}</td>
+        <td class="text-end">
+          {% if row.rate is none %}-{% else %}<strong>{{ '%.0f'|format(row.rate * 100) }}%</strong>{% endif %}
+        </td>
+      </tr>
+      {% else %}
+      <tr><td colspan="8" class="text-center text-muted">You are not enrolled in any course yet.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+<p class="small text-muted mb-4">
+  Only finished sessions are counted. Attendance = (present + late) / (present + late + absent).
+  Records marked "needs review" are not counted until your instructor decides.
+</p>
+
+<h2 class="h5">Attendance history</h2>
+<form method="get" class="row g-2 align-items-end mb-3">
+  <div class="col-md-4">
+    <label class="form-label small mb-0" for="f-course">Course</label>
+    <select id="f-course" name="course" class="form-select form-select-sm">
+      <option value="">All courses</option>
+      {% for row in summary %}
+      <option value="{{ row.id }}" {% if selected_course == row.id %}selected{% endif %}>{{ row.code }} - {{ row.name }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="col-md-3">
+    <label class="form-label small mb-0" for="f-from">From</label>
+    <input id="f-from" type="date" name="from_date" value="{{ from_date }}" class="form-control form-control-sm">
+  </div>
+  <div class="col-md-3">
+    <label class="form-label small mb-0" for="f-to">To</label>
+    <input id="f-to" type="date" name="to_date" value="{{ to_date }}" class="form-control form-control-sm">
+  </div>
+  <div class="col-auto">
+    <button class="btn btn-sm btn-outline-secondary" type="submit">Filter</button>
+    {% if filter_args %}<a class="btn btn-sm btn-link" href="{{ url_for('main.student_dashboard') }}">Clear</a>{% endif %}
+  </div>
+</form>
+
+<div class="table-responsive">
+  <table class="table table-striped align-middle bg-white">
+    <thead>
+      <tr>
+        <th>Date</th>
+        <th>Course</th>
+        <th>Status</th>
+        <th>Time recorded</th>
+        <th>How</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for record in pagination.items %}
+      <tr>
+        <td>{{ record.session.session_date.strftime('%Y-%m-%d') }}</td>
+        <td>{{ record.session.course.code }} - {{ record.session.course.name }}</td>
+        <td>
+          <span class="badge text-bg-{{ badge[record.status] }}">{{ record.status|replace('_', ' ')|capitalize }}</span>
+          {% if record.session.status == 'open' %}<span class="badge text-bg-light text-dark border">Session in progress</span>{% endif %}
+        </td>
+        <td>{{ record.recorded_at|localtime('%H:%M') }}</td>
+        <td>{{ methods.get(record.method, record.method) }}</td>
+      </tr>
+      {% else %}
+      <tr><td colspan="5" class="text-center text-muted">No attendance records found.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+{% if pagination.pages > 1 %}
+<nav aria-label="History pages">
+  <ul class="pagination pagination-sm">
+    <li class="page-item {% if not pagination.has_prev %}disabled{% endif %}">
+      {% if pagination.has_prev %}
+      <a class="page-link" href="{{ url_for('main.student_dashboard', page=pagination.prev_num, **filter_args) }}">Previous</a>
+      {% else %}<span class="page-link">Previous</span>{% endif %}
+    </li>
+    <li class="page-item disabled"><span class="page-link">Page {{ pagination.page }} of {{ pagination.pages }}</span></li>
+    <li class="page-item {% if not pagination.has_next %}disabled{% endif %}">
+      {% if pagination.has_next %}
+      <a class="page-link" href="{{ url_for('main.student_dashboard', page=pagination.next_num, **filter_args) }}">Next</a>
+      {% else %}<span class="page-link">Next</span>{% endif %}
+    </li>
+  </ul>
+</nav>
+{% endif %}
+{% endblock %}
